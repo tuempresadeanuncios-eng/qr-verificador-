@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Verificador QR Avanzado</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+  body { font-family: Arial; text-align: center; background: #f5f5f5; }
+  #reader { width: 320px; margin: auto; }
+  .card {
+    background: white;
+    padding: 15px;
+    margin: 20px auto;
+    width: 320px;
+    border-radius: 10px;
+    box-shadow: 0 0 10px rgba(0,0,0,0.1);
+  }
+  .ok { color: green; }
+  .warn { color: orange; }
+  .bad { color: red; }
+</style>
+</head>
+
+<body>
+
+<h2>🔍 Verificador QR</h2>
+<div id="reader"></div>
+
+<div class="card" id="resultado">
+Esperando escaneo...
+</div>
+
+<script>
+const marcas = {
+  "nike.com": "Nike",
+  "adidas.com": "Adidas",
+  "apple.com": "Apple",
+  "samsung.com": "Samsung",
+  "zara.com": "Zara"
+};
+
+// detectar letras raras tipo phishing
+function esDominioSospechoso(url) {
+  return /[0-9]/.test(url.replace(/\./g, '')) || url.includes("-") || url.includes(".ru");
+}
+
+// calcular confianza
+function calcularConfianza(data) {
+  let score = 50;
+
+  if (data.https) score += 20;
+  if (data.marca !== "Desconocida") score += 20;
+  if (!data.sospechoso) score += 10;
+
+  return Math.min(score, 100);
+}
+
+function analizarQR(texto) {
+  let url;
+  let dominio = "";
+  let marca = "Desconocida";
+  let https = false;
+  let sospechoso = false;
+
+  try {
+    url = new URL(texto);
+    dominio = url.hostname;
+    https = url.protocol === "https:";
+  } catch {
+    document.getElementById("resultado").innerHTML =
+      "<span class='bad'>❌ No es una URL válida</span>";
+    return;
+  }
+
+  // detectar marca
+  for (let d in marcas) {
+    if (dominio.includes(d)) {
+      marca = marcas[d];
+      break;
+    }
+  }
+
+  // detectar phishing básico
+  sospechoso = esDominioSospechoso(dominio);
+
+  const confianza = calcularConfianza({
+    https,
+    marca,
+    sospechoso
+  });
+
+  let estado = "";
+  let clase = "";
+
+  if (confianza > 80) {
+    estado = "Alta probabilidad de original ✅";
+    clase = "ok";
+  } else if (confianza > 60) {
+    estado = "Verificación media ⚠️";
+    clase = "warn";
+  } else {
+    estado = "Posible falsificación ❌";
+    clase = "bad";
+  }
+
+  document.getElementById("resultado").innerHTML = `
+    <b>Contenido:</b> ${texto}<br><br>
+    <b>Dominio:</b> ${dominio}<br>
+    <b>Marca detectada:</b> ${marca}<br>
+    <b>HTTPS:</b> ${https ? "Sí 🔒" : "No ❌"}<br>
+    <b>Sospechoso:</b> ${sospechoso ? "Sí ⚠️" : "No"}<br><br>
+    <b class="${clase}">Confianza: ${confianza}%</b><br>
+    <b class="${clase}">${estado}</b>
+  `;
+}
+
+// iniciar cámara
+const scanner = new Html5Qrcode("reader");
+scanner.start(
+  { facingMode: "environment" },
+  { fps: 10, qrbox: 250 },
+  qrCodeMessage => analizarQR(qrCodeMessage),
+  error => {}
+);
+</script>
+
+</body>
+</html>
